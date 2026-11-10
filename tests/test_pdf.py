@@ -34,7 +34,7 @@ def test_pdf_html_is_insurer_facing():
     assert "Uncertified electrical installation" in html, "factor titles are humanised"
     assert "uncertified_electrical_installation" not in html, "no internal slugs"
     assert "C-0001" not in html, "no precedent codes"
-    assert "Prepared by Sashin" in html
+    assert "Approved by Sashin" in html
     assert "Fire" in html and "2. Fire" not in html, "section numbers are internal"
     assert "Glass" not in html, "not-applicable sections stay off the PDF"
     assert "Electrical CoC current, and dated: No" not in html, "evidence quotes are internal"

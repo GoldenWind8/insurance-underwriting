@@ -59,7 +59,7 @@
     Reference <b>{{ case.case_id }}</b><br />
     Assessed <b>{{ case.created_at[:10] }}</b><br />
     Generated <b>{{ generated_at }}</b><br />
-    {% if case.checked_by %}Prepared by <b>{{ case.checked_by }}</b>{% else %}<b>Human approved &#10003;</b>{% endif %}
+    {% if case.checked_by %}Approved by <b>{{ case.checked_by }}</b>{% if case.approved_at %}<br>Approved <b>{{ case.approved_at|replace('T', ' ') }}</b>{% endif %}{% else %}<b>Human approved &#10003;</b>{% endif %}{% if case.versions %}<br>Version <b>{{ case.versions|length }}</b>{% endif %}
   </td>
 </tr></table>
 
@@ -80,7 +80,7 @@
 
 <div class="closing">
   Premiums are proposed on the stated sums insured, base rates and risk loadings; subject to the insurer's acceptance and policy terms.<br />
-  <b>{% if case.checked_by %}Prepared by {{ case.checked_by }}{% else %}Human approved{% endif %}</b> &middot; {{ case.created_at[:10] }} &middot; Converge AI (Pty) Ltd &middot; Johannesburg &middot; convergeai.co.za
+  <b>{% if case.checked_by %}Approved by {{ case.checked_by }}{% else %}Human approved{% endif %}</b> &middot; {{ case.created_at[:10] }} &middot; Converge AI (Pty) Ltd &middot; Johannesburg &middot; convergeai.co.za
 </div>
 
 <pdf:nextpage />

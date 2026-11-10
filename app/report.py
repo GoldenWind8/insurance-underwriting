@@ -144,9 +144,17 @@ def document_context(case: CaseRecord) -> dict:
     }
 
 
-def render_report(case: CaseRecord, engine: str, generated_at: str) -> str:
+def render_report(case: CaseRecord, engine: str, generated_at: str,
+                  version: Optional[int] = None) -> str:
+    """version: show that issued version's quote instead of the current one."""
+    current = len(case.versions)
+    shown = version or current
+    doc = case
+    if version and version != current:
+        doc = case.model_copy(update={"pricing": case.versions[version - 1].pricing})
     return _env.get_template("report.html").render(
-        engine=engine, generated_at=generated_at, **document_context(case),
+        engine=engine, generated_at=generated_at, shown_version=shown,
+        current_version=current, **document_context(doc),
     )
 
 

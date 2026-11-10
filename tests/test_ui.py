@@ -177,9 +177,10 @@ def test_adjust_pricing_for_a_stored_case_keeps_ratings_read_only():
 
     assert 'action="/cases/C-0007/pricing"' in html
     assert "severity_0" not in html, "approved ratings are not edited from the pricing view"
-    assert 'value="Lee"' in html
+    assert 'name="change_reason"' in html and "Changed by" in html
+    assert 'value="Lee"' not in html, "whoever makes the change names themselves"
     assert "add_to_memory" not in html
-    assert "Save pricing" in html
+    assert "Issue new version" in html
 
 
 def test_report_is_the_insurer_document_quote_first():
@@ -196,7 +197,7 @@ def test_report_is_the_insurer_document_quote_first():
 
     html = render_report(case, "fake", "2026-08-07 10:00")
 
-    assert "Prepared by Sashin" in html
+    assert "Approved by Sashin" in html
     assert "Human approved" not in html
     assert html.index(">Quote<") < html.index("Risk assessment")
     assert "Needs determination" not in html and "Gas kitchen on site." not in html, "the needs table is gone"

@@ -92,7 +92,7 @@ def test_full_flow_through_all_gates(fake_llm):
     })
     assert response.status_code == 200
     assert "Decision recorded" in response.text
-    assert "Prepared by Cameron" in response.text
+    assert "Approved by Cameron" in response.text
     assert "+30%" in response.text and "band table" not in response.text, "the quote shows the applied loading only"
 
     case = memory.get_case("C-0001")
@@ -113,10 +113,29 @@ def test_full_flow_through_all_gates(fake_llm):
     assert fire_line.adjusted_premium == 2_600
     assert case.pricing.adjusted_total == 2_600
 
-    # Post-approval: adjust pricing on the stored case.
-    response = client.post("/cases/C-0001/pricing", data={"loading_fire": "25"})
+    assert case.approved_at == case.created_at
+    assert [(v.version, v.issued_by) for v in case.versions] == [(1, "Cameron")]
+    assert case.versions[0].pricing.adjusted_total == 2_600
+
+    # Post-approval: a change needs a name and a reason, and issues version 2.
+    response = client.post("/cases/C-0001/pricing", data={"loading_fire": "25", "checked_by": "Lee"})
+    assert response.status_code == 400 and "reason" in response.text
+    response = client.post("/cases/C-0001/pricing", data={
+        "loading_fire": "25", "checked_by": "Lee", "change_reason": "Back to the table loading"})
     assert response.status_code == 200 and "Decision recorded" in response.text
-    assert not memory.get_case("C-0001").pricing.lines[0].overridden
+    assert "Version <b>2 of 2</b>" in response.text and "Back to the table loading" in response.text
+
+    case = memory.get_case("C-0001")
+    assert not case.pricing.lines[0].overridden
+    assert case.checked_by == "Cameron", "the original approver stays on record"
+    assert [(v.version, v.issued_by) for v in case.versions] == [(1, "Cameron"), (2, "Lee")]
+    assert case.versions[0].pricing.adjusted_total == 2_600, "version 1 is kept as issued"
+    assert case.versions[1].pricing.adjusted_total == 2_500
+
+    # Version 1 stays viewable, flagged as superseded.
+    response = client.get("/cases/C-0001?version=1")
+    assert "viewing version 1 of 2" in response.text and "R 2 600" in response.text
+    assert client.get("/cases/C-0001?version=3").status_code == 404
 
 
 def test_confirming_needs_with_nothing_required_is_rejected(fake_llm):

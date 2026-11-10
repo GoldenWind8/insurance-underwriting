@@ -41,8 +41,8 @@ from fastapi.staticfiles import StaticFiles
 
 from . import guardrails, llm, memory, pricing
 from .assess import assess_profile, assess_sections
-from .models import (CaseRecord, Correction, Requirement, RiskFinding,
-                     SectionNeed, Severity, SumInsured)
+from .models import (CaseRecord, CaseVersion, Correction, Requirement,
+                     RiskFinding, SectionNeed, Severity, SumInsured)
 from .needs import determine_needs
 from .pdf import case_pdf, pdf_filename
 from .report import (render_cases, render_error, render_index, render_needs,
@@ -248,9 +248,11 @@ async def approve_draft(draft_id: str, request: Request) -> Response:
                                  -guardrails.SEVERITY_ORDER[f.severity]))
     draft, result = pending["draft"], pending["result"]
     scored = guardrails.score_findings(approved)
+    now = _dt.datetime.now().isoformat(timespec="seconds")
+    priced = pricing.price_case(pending["needs"], approved, pending["sums"], overrides)
     case = CaseRecord(
         case_id=memory.next_case_id(),
-        created_at=_dt.datetime.now().isoformat(timespec="seconds"),
+        created_at=now,
         source="assessment",
         client_profile=draft.client_profile,
         summary=draft.client_profile.summary,
@@ -262,7 +264,10 @@ async def approve_draft(draft_id: str, request: Request) -> Response:
         risk_score=scored.risk_score,
         score_explanation=scored.explanation,
         checked_by=checked_by,
-        pricing=pricing.price_case(pending["needs"], approved, pending["sums"], overrides),
+        approved_at=now,
+        pricing=priced,
+        versions=[CaseVersion(version=1, issued_at=now, issued_by=checked_by,
+                              reason="Approved at the Price gate", pricing=priced)],
         provisional=form.get("add_to_memory") is None,
     )
     memory.store(case)
@@ -409,20 +414,35 @@ async def save_case_pricing(case_id: str, request: Request) -> Response:
     if case is None or case.pricing is None:
         raise HTTPException(status_code=404, detail="Case not found.")
     form = await request.form()
+    back = f"/cases/{case_id}/pricing"
 
+    changed_by = (form.get("checked_by") or "").strip()
+    reason = (form.get("change_reason") or "").strip()
+    if not changed_by or not reason:
+        return HTMLResponse(
+            render_error("Name and reason are required",
+                         "A change to an approved case is issued as a new version, "
+                         "so it needs the name of who made it and why.", back),
+            status_code=400,
+        )
     # Premiums are recomputed server-side from the stored sums and the current
     # config — the form only carries the loadings the underwriter settled on.
     sums = [SumInsured(section=l.section, amount=l.sum_insured, basis=l.basis)
             for l in case.pricing.lines]
     overrides = _loading_overrides(form, case.needs)
     if isinstance(overrides, str):
-        return HTMLResponse(
-            render_error("Pricing needs attention", overrides, f"/cases/{case_id}/pricing"),
-            status_code=400,
-        )
+        return HTMLResponse(render_error("Pricing needs attention", overrides, back), status_code=400)
+    if not case.versions:  # stored before versioning: the approved quote becomes version 1
+        case.versions.append(CaseVersion(
+            version=1, issued_at=case.approved_at or case.created_at,
+            issued_by=case.checked_by, reason="Approved at the Price gate", pricing=case.pricing,
+        ))
     case.pricing = pricing.price_case(case.needs, case.approved_findings, sums, overrides)
-    if (form.get("checked_by") or "").strip():
-        case.checked_by = form.get("checked_by").strip()
+    case.versions.append(CaseVersion(
+        version=len(case.versions) + 1,
+        issued_at=_dt.datetime.now().isoformat(timespec="seconds"),
+        issued_by=changed_by, reason=reason, pricing=case.pricing,
+    ))
     memory.store(case)
     return RedirectResponse(url=f"/cases/{case_id}", status_code=303)
 
@@ -477,11 +497,13 @@ def cases() -> HTMLResponse:
 
 
 @app.get("/cases/{case_id}", response_class=HTMLResponse)
-def case_detail(case_id: str) -> HTMLResponse:
+def case_detail(case_id: str, version: Optional[int] = None) -> HTMLResponse:
     case = memory.get_case(case_id)
     if case is None:
         raise HTTPException(status_code=404, detail="Case not found.")
-    return HTMLResponse(render_report(case, "stored", _now()))
+    if version is not None and not 1 <= version <= len(case.versions):
+        raise HTTPException(status_code=404, detail="Version not found.")
+    return HTMLResponse(render_report(case, "stored", _now(), version))
 
 
 @app.get("/cases/{case_id}/pdf")

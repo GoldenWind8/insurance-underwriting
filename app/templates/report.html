@@ -27,6 +27,12 @@
   .finding-title { font-weight:700; }
   .finding .severity { margin-left:6px; }
   .finding p { margin:4px 0 0; }
+  .version-banner { display:flex; align-items:center; gap:10px; padding:12px 16px; margin-bottom:18px; font-size:13px; }
+  .versions { list-style:none; margin:0; padding:0; }
+  .versions li { padding:10px 0 10px 12px; border-left:2px solid var(--line-soft); }
+  .versions li.shown { border-left-color:var(--brand); }
+  .versions .v-head { display:flex; align-items:center; gap:8px; font-weight:700; }
+  .versions .v-reason { margin-top:2px; font-size:13px; }
   .side-stack { display:grid; gap:14px; position:sticky; top:86px; }.side-card { padding:18px; }.side-card h3 { margin-bottom:12px; }
   @media(max-width:920px){.report-grid{grid-template-columns:1fr}.side-stack{position:relative;top:auto;grid-template-columns:1fr 1fr}}
   @media(max-width:620px){.doc-top{flex-direction:column}.side-stack{grid-template-columns:1fr}.document-meta{text-align:left}.document{padding:24px}}
@@ -36,6 +42,7 @@
   <div class="page-actions" style="margin-bottom:18px">
     {% if case.deleted_at %}<span class="status-line"><span class="status-icon warn" title="Deleted by {{ case.deleted_by }} on {{ case.deleted_at|replace('T', ' ') }}: {{ case.deleted_reason }}">!</span> Deleted — kept for the record, never retrieved</span>{% elif case.provisional %}<span class="status-line"><span class="status-icon warn" title="{{ case.case_id }} is stored but not in case memory until confirmed on the case-memory page.">!</span> Decision recorded · not yet a precedent</span>{% else %}<span class="status-line"><span class="status-icon ok" title="{{ case.case_id }} is stored as an approved precedent.">✓</span> Decision recorded</span>{% endif %}
   </div>
+  {% if shown_version != current_version %}<div class="card version-banner"><span class="status-icon warn">!</span> You are viewing version {{ shown_version }} of {{ current_version }}, issued {{ case.versions[shown_version - 1].issued_at|replace('T', ' ') }}. It has been superseded. <a href="/cases/{{ case.case_id }}">View the current version →</a></div>{% endif %}
   <div class="report-grid">
     <article class="card document">
       <div class="doc-top">
@@ -44,7 +51,7 @@
           <h1>{{ case.client_profile.business_name or "Unnamed applicant" }}</h1>
           <div class="applicant">{{ case.client_profile.industry or "Industry not stated" }}{% if case.client_profile.employees is not none %} · {{ case.client_profile.employees }} employees{% endif %}</div>
         </div>
-        <div class="document-meta">Reference <b>{{ case.case_id }}</b><br>Assessed <b>{{ case.created_at[:10] }}</b><br>Generated <b>{{ generated_at }}</b><br>{% if case.checked_by %}Prepared by <b>{{ case.checked_by }}</b>{% else %}<b>Human approved ✓</b>{% endif %}</div>
+        <div class="document-meta">Reference <b>{{ case.case_id }}</b><br>Assessed <b>{{ case.created_at[:10] }}</b><br>Generated <b>{{ generated_at }}</b><br>{% if case.checked_by %}Approved by <b>{{ case.checked_by }}</b>{% if case.approved_at %}<br>Approved <b>{{ case.approved_at|replace('T', ' ') }}</b>{% endif %}{% else %}<b>Human approved ✓</b>{% endif %}{% if current_version %}<br>Version <b>{{ shown_version }} of {{ current_version }}</b>{% endif %}</div>
       </div>
       <div class="risk">Overall risk <span class="band {{ case.final_band }}">{{ case.final_band }}</span></div>
 
@@ -64,7 +71,7 @@
       {% endif %}
       <div class="closing">
         Premiums are proposed on the stated sums insured, base rates and risk loadings; subject to the insurer's acceptance and policy terms.<br>
-        <b>{% if case.checked_by %}Prepared by {{ case.checked_by }}{% else %}Human approved{% endif %}</b> · {{ case.created_at[:10] }} · Converge AI (Pty) Ltd · Johannesburg · convergeai.co.za
+        <b>{% if case.checked_by %}Approved by {{ case.checked_by }}{% else %}Human approved{% endif %}</b> · {{ case.created_at[:10] }} · Converge AI (Pty) Ltd · Johannesburg · convergeai.co.za
       </div>
 
       <div class="part-break"></div>
@@ -79,6 +86,7 @@
       {% else %}<div class="empty">No adverse findings were recorded.</div>{% endfor %}
     </article>
     <aside class="side-stack noprint">
+      {% if case.versions %}<div class="card side-card"><h3>Issued record</h3><ol class="versions">{% for v in case.versions|reverse %}<li{% if v.version == shown_version %} class="shown"{% endif %}><div class="v-head"><a href="/cases/{{ case.case_id }}{% if v.version != current_version %}?version={{ v.version }}{% endif %}">Version {{ v.version }}</a>{% if v.version == current_version %}<span class="pill">Current</span>{% endif %}</div><div class="hint">{{ v.issued_at|replace('T', ' ') }} · {{ v.issued_by }}</div><div class="v-reason">{{ v.reason }}</div>{% if v.pricing %}<div class="hint">Total {{ v.pricing.adjusted_total|rand }} p.a.</div>{% endif %}</li>{% endfor %}</ol><p class="hint" style="margin:10px 0 0">Each version is kept as issued. A change adds a new version; it never overwrites one.</p></div>{% endif %}
       <div class="card side-card"><h3>Next action</h3><p class="hint">Assess a comparable applicant to see this decision retrieved as precedent.</p><a class="btn" href="/cases/{{ case.case_id }}/pdf" style="width:100%">Save PDF copy ↓</a><a class="btn secondary" href="/cases/{{ case.case_id }}/pricing" style="width:100%;margin-top:8px">Adjust pricing</a><a class="btn secondary" href="/" style="width:100%;margin-top:8px">New assessment →</a><a class="btn secondary" href="/cases" style="width:100%;margin-top:8px">View case memory</a></div>
       {% if not case.deleted_at %}<details class="card side-card"><summary class="hint" style="cursor:pointer;font-weight:700">Delete this case…</summary><form action="/cases/{{ case.case_id }}/delete" method="post" style="display:grid;gap:8px;margin-top:10px" onsubmit="return confirm('Delete {{ case.case_id }}? It leaves case memory for good and moves to the deleted log.');"><input type="text" name="deleted_by" placeholder="Your name" required /><input type="text" name="reason" placeholder="Reason" required /><button class="danger" type="submit">Delete case</button></form></details>{% endif %}
     </aside>

@@ -155,6 +155,17 @@ class Correction(BaseModel):
     note: str = ""  # the reviewer's own words on *why* — remembered verbatim
 
 
+class CaseVersion(BaseModel):
+    """One issued version of a case's quote. Append-only: adjusting pricing
+    adds a version, it never edits an earlier one."""
+
+    version: int
+    issued_at: str  # ISO timestamp
+    issued_by: str
+    reason: str = ""
+    pricing: Optional[CasePricing] = None
+
+
 class CaseRecord(BaseModel):
     case_id: str
     created_at: str  # ISO timestamp
@@ -169,6 +180,10 @@ class CaseRecord(BaseModel):
     risk_score: float = 0.0  # case-level equal-weight mean over approved findings
     score_explanation: str = ""
     checked_by: str = ""  # the underwriter who approved at the Price gate
+    approved_at: Optional[str] = None  # ISO timestamp of that approval
+    # Every issued version, oldest first; the last one is current. Empty on
+    # chat-ingested cases and on cases stored before versioning existed.
+    versions: List[CaseVersion] = Field(default_factory=list)
     # Deterministic premium calculation (pricing.py), set at the Price gate and
     # updated when pricing is adjusted afterwards. None on chat-ingested cases.
     pricing: Optional[CasePricing] = None

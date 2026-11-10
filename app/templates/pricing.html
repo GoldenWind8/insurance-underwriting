@@ -128,14 +128,15 @@
 
     <div class="commit-bar">
       <div class="commit-fields">
-        <div><label for="checked_by">Checked by</label><input type="text" id="checked_by" name="checked_by" required placeholder="Underwriter name" value="{{ case.checked_by if case else "" }}" /></div>
+        <div><label for="checked_by">{% if case %}Changed by{% else %}Checked by{% endif %}</label><input type="text" id="checked_by" name="checked_by" required placeholder="Underwriter name" value="" /></div>
+        {% if case %}<div><label for="change_reason">Reason for change</label><input type="text" id="change_reason" name="change_reason" required placeholder="Saved with the new version" /></div>{% endif %}
         {% if not case %}<label class="check"><input type="checkbox" name="add_to_memory" checked /> Add to case memory</label>{% endif %}
       </div>
       <div class="actions">
         {% if case %}
         <a class="btn secondary" href="/cases/{{ case.case_id }}">Back to report</a>
         <a class="btn secondary" href="/rates?next=/cases/{{ case.case_id }}/pricing">Base rates &amp; loadings</a>
-        <button type="submit">Save pricing <span aria-hidden="true">→</span></button>
+        <button type="submit">Issue new version <span aria-hidden="true">→</span></button>
         {% else %}
         <a class="btn secondary" href="/review/{{ draft_id }}">Review findings &amp; evidence</a>
         <a class="btn secondary" href="/rates?next=/drafts/{{ draft_id }}/price">Base rates &amp; loadings</a>
